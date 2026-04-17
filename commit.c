@@ -194,8 +194,59 @@ int head_update(const ObjectID *new_commit) {
 //
 // Returns 0 on success, -1 on error.
 int commit_create(const char *message, ObjectID *commit_id_out) {
-    // TODO: Implement commit creation
-    // (See Lab Appendix for logical steps)
-    (void)message; (void)commit_id_out;
-    return -1;
+    // 1. Build tree from index
+    ObjectID tree_hash;
+    if (tree_from_index(&tree_hash) != 0) {
+        fprintf(stderr, "error: failed to build tree\n");
+        return -1;
+    }
+
+    // 2. Read parent
+    ObjectID parent_hash;
+    int has_parent = (head_read(&parent_hash) == 0);
+
+    // 3. Author + time
+    const char *author = pes_author();
+    time_t now = time(NULL);
+
+    // 4. Build commit text
+    char buffer[4096];
+    int offset = 0;
+
+    char tree_hex[65];
+    hash_to_hex(&tree_hash, tree_hex);
+
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset,
+                       "tree %s\n", tree_hex);
+
+    if (has_parent) {
+        char parent_hex[65];
+        hash_to_hex(&parent_hash, parent_hex);
+
+        offset += snprintf(buffer + offset, sizeof(buffer) - offset,
+                           "parent %s\n", parent_hex);
+    }
+
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset,
+                       "author %s %ld\n", author, now);
+
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset,
+                       "committer %s %ld\n\n", author, now);
+
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset,
+                       "%s\n", message);
+
+    // 5. Write commit
+    if (object_write(OBJ_COMMIT, buffer, strlen(buffer), commit_id_out) != 0) {
+        fprintf(stderr, "error: failed to write commit\n");
+        return -1;
+    }
+
+    // 6. Update HEAD
+    if (head_update(commit_id_out) != 0) {
+        fprintf(stderr, "error: failed to update HEAD\n");
+        return -1;
+    }
+
+    return 0;
 }
